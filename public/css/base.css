@@ -1,0 +1,5 @@
+body {
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #0e152b 0%, #05070e 100%);
+}
