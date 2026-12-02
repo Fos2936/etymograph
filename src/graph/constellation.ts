@@ -12,16 +12,21 @@ export function initGraph(containerId: string = 'graph', data: GraphData) {
         .linkSource('№ предка')
         .linkTarget('№ потомка')
         .backgroundColor('rgba(0,0,0,0)')
+        .cooldownTicks(80)
 
         .linkColor(() => 'rgba(180, 205, 255, 0.2)')
         .linkWidth(1.2)
-        .linkDirectionalParticles(3)
+        .linkDirectionalParticles(1)
         .linkDirectionalParticleSpeed(0.006)
         .linkDirectionalParticleWidth(2.8)
-        .linkDirectionalParticleColor((link: GraphLink) => {
-            const target = link.target as GraphNode;
-            const branch = target['Языковая ветвь'];
-            return branchColors[branch] || '#ffffff';
+        .linkDirectionalParticleColor((link: any) => {
+            if (link.__particleColor) return link.__particleColor;
+            const target = link.target;
+            if (typeof target === 'object' && target !== null) {
+                link.__particleColor = branchColors[target['Языковая ветвь']] || '#ffffff';
+                return link.__particleColor;
+            }
+            return '#ffffff';
         })
 
         .nodeCanvasObject((node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -32,21 +37,21 @@ export function initGraph(containerId: string = 'graph', data: GraphData) {
             const isRoot = branch === ROOT_BRANCH;
             const color = branchColors[branch] || '#cbd5e1';
 
-            const baseRadius = isRoot ? 15 : 10;
-            const radius = baseRadius / Math.pow(globalScale, 0.45);
+            const scaleFactor = Math.pow(globalScale, 0.45);
+            const baseRadius = isRoot ? 22 : 14;
+            const radius = baseRadius / scaleFactor;
+            const glowRadius = radius * (isRoot ? 1.8 : 1.5);
 
-            ctx.save();
-
-            ctx.shadowColor = color;
-            ctx.shadowBlur = (isRoot ? 40 : 28) / Math.pow(globalScale, 0.45);
+            const gradient = ctx.createRadialGradient(x, y, radius * 0.25, x, y, glowRadius);
+            gradient.addColorStop(0, color);
+            gradient.addColorStop(0.25, color + '44');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
             ctx.beginPath();
-            ctx.arc(x, y, radius, 0, 2 * Math.PI);
-            ctx.fillStyle = color;
+            ctx.arc(x, y, glowRadius, 0, 2 * Math.PI);
+            ctx.fillStyle = gradient;
             ctx.fill();
 
-            ctx.shadowBlur = 10;
-            ctx.shadowColor = '#ffffff';
             ctx.beginPath();
             ctx.arc(x, y, radius * 0.45, 0, 2 * Math.PI);
             ctx.fillStyle = '#ffffff';
@@ -57,25 +62,32 @@ export function initGraph(containerId: string = 'graph', data: GraphData) {
             const translit = node['Транслитерация'] ? prefix + node['Транслитерация'] : null;
 
             const fontSize = (isRoot ? 25 : 16) / Math.pow(globalScale, 0.55);
-            const translitFontSize = fontSize;
             const textY = y - radius - (4 / globalScale);
 
-            ctx.shadowBlur = 4;
-            ctx.shadowColor = 'rgba(4, 6, 12, 0.9)';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
 
             ctx.font = `${isRoot ? '600' : '400'} ${fontSize}px sans-serif`;
             ctx.fillStyle = isRoot ? '#ffffff' : 'rgba(235, 242, 255, 0.9)';
-            ctx.fillText(label, x, translit ? textY - translitFontSize * 1.15 : textY);
+            ctx.fillText(label, x, translit ? textY - fontSize * 1.15 : textY);
 
             if (translit) {
-                ctx.font = `italic 400 ${translitFontSize}px sans-serif`;
+                ctx.font = `italic 400 ${fontSize}px sans-serif`;
                 ctx.fillStyle = 'rgba(180, 205, 255, 0.72)';
-                ctx.fillText(`${translit}`, x, textY);
+                ctx.fillText(translit, x, textY);
             }
+        })
 
-            ctx.restore();
+        .nodePointerAreaPaint((node: GraphNode, color: string, ctx: CanvasRenderingContext2D, globalScale: number) => {
+            const x = node.x ?? 0;
+            const y = node.y ?? 0;
+            const isRoot = node['Языковая ветвь'] === ROOT_BRANCH;
+            const radius = (isRoot ? 22 : 14) / Math.pow(globalScale, 0.45);
+
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI);
+            ctx.fillStyle = color;
+            ctx.fill();
         })
 
         .nodeLabel((n: GraphNode) => `${n['Реконструировано'] === 'Да' ? '*' : ''}${n['Лексема']} (${n['Язык']})`)
