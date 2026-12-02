@@ -4,9 +4,15 @@ export function extractProtoRoot(data) {
     return data.nodes.filter(node => node['Языковая ветвь'] === ROOT_BRANCH && !childsId.has(node['№ узла']));
 }
 export function getLeafDescendants(rootId, data) {
-    const evolvingParentIds = new Set(data.links
-        .filter(link => link['Тип связи'] !== 'заимствование')
-        .map(link => link['№ предка']));
+    const nodeById = new Map();
+    data.nodes.forEach(node => nodeById.set(node['№ узла'], node));
+    const evolvingParentIds = new Set();
+    data.links.forEach(link => {
+        const parent = nodeById.get(link['№ предка']);
+        if (link['Тип связи'] !== 'заимствование' && !parent?.['Конечный язык']) {
+            evolvingParentIds.add(link['№ предка']);
+        }
+    });
     const visited = new Set([rootId]);
     const queue = [rootId];
     while (queue.length > 0) {
@@ -65,12 +71,14 @@ export function buildWordPathGraph(targetNodeId, data) {
     const nodes = [currentGroup];
     const links = [];
     let currentId = targetNodeId;
-    while (currentId !== undefined) {
+    const visited = new Set();
+    while (currentId !== undefined && !visited.has(currentId)) {
+        visited.add(currentId);
         const link = data.links.find(link => link['№ потомка'] === currentId);
         if (!link)
             break;
         const parentNode = data.nodes.find(node => node['№ узла'] === link['№ предка']);
-        if (!parentNode)
+        if (!parentNode || visited.has(parentNode['№ узла']))
             break;
         const isSameWord = parentNode['Лексема'] === currentGroup['Лексема'] &&
             parentNode['Реконструировано'] === currentGroup['Реконструировано'];

@@ -7,11 +7,16 @@ export function extractProtoRoot(data: GraphData): GraphNode[] {
 }
 
 export function getLeafDescendants(rootId: number, data: GraphData): GraphNode[] {
-    const evolvingParentIds = new Set<number>(
-        data.links
-            .filter(link => link['Тип связи'] !== 'заимствование')
-            .map(link => link['№ предка'])
-    );
+    const nodeById = new Map<number, GraphNode>();
+    data.nodes.forEach(node => nodeById.set(node['№ узла'], node));
+
+    const evolvingParentIds = new Set<number>();
+    data.links.forEach(link => {
+        const parent = nodeById.get(link['№ предка']);
+        if (link['Тип связи'] !== 'заимствование' && !parent?.['Конечный язык']) {
+            evolvingParentIds.add(link['№ предка']);
+        }
+    });
 
     const visited = new Set<number>([rootId]);
     const queue = [rootId];
@@ -38,6 +43,7 @@ export function getLeafDescendants(rootId: number, data: GraphData): GraphNode[]
                 !evolvingParentIds.has(node['№ узла'])
     );
 }
+
 
 export function buildCollapsedGraph(data: GraphData, rootId?: number): GraphData {
     const protoRoots = (rootId === undefined)
@@ -79,18 +85,21 @@ export function buildWordPathGraph(targetNodeId: number, data: GraphData): Graph
     const nodes: GraphNode[] = [currentGroup];
     const links: GraphLink[] = [];
     let currentId: number | undefined = targetNodeId;
+    const visited = new Set<number>();
 
-    while (currentId !== undefined) {
+    while (currentId !== undefined && !visited.has(currentId)) {
+        visited.add(currentId);
+
         const link = data.links.find(link => link['№ потомка'] === currentId);
-        if (!link) break
+        if (!link) break;
 
         const parentNode = data.nodes.find(node => node['№ узла'] === link['№ предка']);
-        if (!parentNode) break;
+        if (!parentNode || visited.has(parentNode['№ узла'])) break;
 
         const isSameWord =
             parentNode['Лексема'] === currentGroup['Лексема'] &&
             parentNode['Реконструировано'] === currentGroup['Реконструировано'];
-        
+
         if (isSameWord) {
             currentGroup.mergedNodes!.unshift(parentNode);
         } else {
